@@ -1,0 +1,5 @@
+openpyxl>=3.1.5
+yt-dlp>=2026.10.26
+playwright>=1.65.0
+fastapi>=0.165.0
+uvicorn>=0.54.0

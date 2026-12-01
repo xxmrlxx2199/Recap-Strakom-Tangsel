@@ -1,0 +1,28 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Python & Virtualenv
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Browser Session & Cookies (Akun Viewer)
+browser_profile/
+*.sqlite
+*.sqlite3
+*.db
+
+# Data Lokal, CSV Meta, & Output Spreadsheet
+data/
+output/
+templates/*.xlsx
+*.xlsx
+*.csv
+*.log
+
+# OS
+Thumbs.db
+.DS_Store
