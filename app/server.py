@@ -131,6 +131,14 @@ def index() -> HTMLResponse:
     return HTMLResponse(html_path.read_text(encoding="utf-8"))
 
 
+@app.get("/logo-command-center.png")
+def logo_command_center() -> FileResponse:
+    logo_path = WEB_DIR / "logo-command-center.png"
+    if not logo_path.exists():
+        raise HTTPException(status_code=404, detail="Logo belum tersedia.")
+    return FileResponse(logo_path, media_type="image/png")
+
+
 def _load_gsheets_config() -> dict[str, str]:
     cfg_path = DATA_DIR / "gsheets_config.json"
     url = os.environ.get("APPS_SCRIPT_URL", "").strip()
@@ -323,11 +331,24 @@ def import_meta_csv(req: ImportMetaCsvRequest) -> dict[str, Any]:
             replace_auto=False,
         )
 
+    dates = [it.published_at for it in items if it.published_at]
+    zero_views: dict[str, dict[str, Any]] = {}
+    for p in state.get("posts", []):
+        plat = p.get("platform") or ""
+        if plat in by_plat and int(p.get("views") or 0) == 0:
+            entry = zero_views.setdefault(plat, {"count": 0, "latest_date": ""})
+            entry["count"] += 1
+            pub = p.get("published_at") or ""
+            if pub > entry["latest_date"]:
+                entry["latest_date"] = pub
+
     return {
         "state": state,
         "summary": compute_summary(state),
         "imported_count": len(items),
         "breakdown": {k: len(v) for k, v in by_plat.items()},
+        "date_range": {"min": min(dates), "max": max(dates)} if dates else {"min": "", "max": ""},
+        "remaining_zero_views": zero_views,
     }
 
 

@@ -40,9 +40,12 @@ def _parse_meta_ts(raw: str) -> tuple[str, str]:
         return s[:10], s[:19] if len(s) >= 19 else f"{s[:10]} 00:00:00"
     for fmt, has_time in (
         ("%m/%d/%Y %H:%M", True),
+        ("%m/%d/%Y %H:%M:%S", True),
+        ("%m/%d/%Y %I:%M %p", True),
         ("%m/%d/%Y %I:%M:%S %p", True),
         ("%m/%d/%Y", False),
         ("%d/%m/%Y %H:%M", True),
+        ("%d/%m/%Y %H:%M:%S", True),
         ("%d/%m/%Y", False),
         ("%Y/%m/%d %H:%M:%S", True),
         ("%Y/%m/%d", False),

@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from app.config import DATA_DIR
 from app.fetchers.base import PostItem, make_post_id
+
+
+def _extract_ig_shortcode(url: str) -> str:
+    m = re.search(r"instagram\.com/(?:p|reel|tv)/([A-Za-z0-9_-]+)", url or "", re.I)
+    return m.group(1) if m else ""
 
 
 def _month_file(year: int, month: int) -> Path:
@@ -39,6 +45,10 @@ def load_month_state(year: int, month: int) -> dict[str, Any]:
     data.setdefault("followers", {"facebook": 0, "instagram": 0, "tiktok": 0, "youtube": 0, "x": 0})
     data.setdefault("posts", [])
     data.setdefault("last_fetch", {})
+    for p in data["posts"]:
+        if int(p.get("views") or 0) > 0 and "Lengkapi Views" in (p.get("note") or ""):
+            p["needs_review"] = False
+            p["note"] = ""
     return data
 
 
@@ -64,6 +74,12 @@ def merge_fetched_posts(
     """Gabungkan hasil fetch baru sambil mempertahankan kurasi manusia (kriteria, substansi, included)."""
     state = load_month_state(year, month)
     existing_by_id: dict[str, dict[str, Any]] = {p["id"]: p for p in state["posts"]}
+    ig_by_code: dict[str, dict[str, Any]] = {}
+    for p in state["posts"]:
+        if p.get("platform") == "instagram":
+            c = _extract_ig_shortcode(p.get("url") or "")
+            if c:
+                ig_by_code[c] = p
 
     if replace_auto:
         # Pertahankan postingan manual dan postingan platform lain
@@ -73,14 +89,24 @@ def merge_fetched_posts(
         ]
         state["posts"] = kept
         existing_by_id = {p["id"]: p for p in state["posts"]}
+        ig_by_code = {}
+        for p in state["posts"]:
+            if p.get("platform") == "instagram":
+                c = _extract_ig_shortcode(p.get("url") or "")
+                if c:
+                    ig_by_code[c] = p
 
     added = 0
     updated = 0
     for item in fetched:
         pid = item.id or make_post_id(item.platform, item.url)
         item.id = pid
-        if pid in existing_by_id:
-            prev = existing_by_id[pid]
+        prev = existing_by_id.get(pid)
+        if prev is None and item.platform == "instagram":
+            c = _extract_ig_shortcode(item.url)
+            if c:
+                prev = ig_by_code.get(c)
+        if prev is not None:
             # Pertahankan editan manusia untuk kriteria, substansi, included, dan metrik manual jika hasil baru 0
             if item.views > 0:
                 prev["views"] = item.views
@@ -99,12 +125,25 @@ def merge_fetched_posts(
                 prev["published_at"] = item.published_at
             if item.published_ts:
                 prev["published_ts"] = item.published_ts
-            prev["needs_review"] = item.needs_review
-            prev["note"] = item.note
+
+            effective_views = int(prev.get("views") or 0)
+            if effective_views > 0:
+                prev["needs_review"] = False
+                if item.views > 0:
+                    prev["note"] = item.note
+                elif "Lengkapi Views" in (prev.get("note") or ""):
+                    prev["note"] = ""
+            else:
+                prev["needs_review"] = item.needs_review
+                prev["note"] = item.note
             updated += 1
         else:
             state["posts"].append(item.model_dump())
             existing_by_id[pid] = state["posts"][-1]
+            if item.platform == "instagram":
+                c = _extract_ig_shortcode(item.url)
+                if c:
+                    ig_by_code[c] = state["posts"][-1]
             added += 1
 
     if follower_count is not None and follower_count > 0:
